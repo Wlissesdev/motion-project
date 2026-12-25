@@ -72,3 +72,8 @@ ffmpeg -framerate 30 -i frames/%05d.png -c:v libx264 -pix_fmt yuv420p saida.mp4
 ## 📄 Licença
 
 Distribuído sob a **Licença MIT**. Veja [`LICENSE`](./LICENSE).
+
+
+## Limites de captura e segurança
+
+O capturador aceita no máximo 120 segundos, 7.200 frames e 60 FPS por execução; o diretório de saída deve ficar dentro da pasta do projeto. Requisições HTTP/HTTPS iniciadas pela cena são bloqueadas durante a captura. Consulte SECURITY.md. Execute `npm ci` e `npm run check` antes de renderizar.
