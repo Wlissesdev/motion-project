@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,7 +20,21 @@ const fromSec = parseFloat(getArg('--from', '0.0'));
 const toSec = parseFloat(getArg('--to', '9.0'));
 const fps = parseInt(getArg('--fps', isPreview ? '15' : '30'), 10);
 const outDirName = getArg('--dir', isPreview ? 'preview_frames' : 'frames');
-const outDir = path.join(__dirname, outDirName);
+const projectRoot = path.resolve(__dirname);
+const outDir = path.resolve(projectRoot, outDirName);
+
+if (!Number.isFinite(fromSec) || !Number.isFinite(toSec) || fromSec < 0 || toSec <= fromSec) {
+  throw new Error('Intervalo inválido: use --from >= 0 e --to maior que --from.');
+}
+if (!Number.isInteger(fps) || fps < 1 || fps > 60) {
+  throw new Error('FPS deve ser um inteiro entre 1 e 60.');
+}
+if ((toSec - fromSec) > 120 || Math.ceil((toSec - fromSec) * fps) > 7200) {
+  throw new Error('Captura limitada a 120 segundos e 7.200 frames por execução.');
+}
+if (outDir === projectRoot || !outDir.startsWith(projectRoot + path.sep)) {
+  throw new Error('--dir precisa apontar para uma subpasta dentro do projeto.');
+}
 
 const fullWidth = 1080;
 const fullHeight = 1920;
@@ -42,11 +56,7 @@ async function run() {
   const browser = await chromium.launch({
     headless: true,
     args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--allow-file-access-from-files',
-      '--enable-webgl',
-      '--ignore-gpu-blocklist'
+      '--enable-webgl'
     ]
   });
 
@@ -56,6 +66,14 @@ async function run() {
   });
 
   const page = await context.newPage();
+
+  // The render target is a local project file. Block outbound network requests
+  // so third-party scripts/resources cannot run during an unattended capture.
+  await page.route('**/*', (route) => {
+    const requestUrl = route.request().url();
+    if (/^https?:\/\//i.test(requestUrl)) return route.abort('blockedbyclient');
+    return route.continue();
+  });
 
   const consoleErrors = [];
   page.on('console', msg => {
